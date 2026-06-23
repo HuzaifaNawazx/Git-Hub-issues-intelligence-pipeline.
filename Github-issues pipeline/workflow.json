@@ -1,0 +1,317 @@
+{
+  "name": "GitHub Issues Pipeline \u2014 Real-time",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "git-hub",
+        "options": {
+          "responseCode": {
+            "values": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "13270fe2-528e-4c8d-8f0a-04d516f08f3d",
+      "name": "Webhook",
+      "webhookId": "YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"issue_no\": \"{{$json.body.issue.number}}\",\n  \"title\": \"{{$json.body.issue.title}}\",\n  \"opened_by\": \"{{$json.body.issue.user.login}}\",\n  \"repo\": \"{{$json.body.repository.full_name}}\",\n  \"state\": \"{{$json.body.issue.state}}\",\n  \"created_at\": \"{{$json.body.issue.created_at}}\",\n  \"action\": \"{{$json.body.action}}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        176,
+        0
+      ],
+      "id": "d6b73b5c-a64a-4aed-9768-93b0c9c7f499",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "46d0087f-ea87-46cc-8f64-26b9cb6e16de",
+              "leftValue": "={{$json[\"action\"]}}",
+              "rightValue": "opened",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        0
+      ],
+      "id": "d2548f56-acf4-4fc2-bc2c-12c2cc4f32f1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an issue classifier. Classify the given GitHub issue title into exactly one category: bug, feature, or question. Then write a one-line summary. Respond in this exact format:\\nCategory: bug\\nSummary: one line summary here\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{$('Edit Fields').item.json.title}}\"\n    }\n  ],\n  \"max_tokens\": 100,\n  \"temperature\": 0\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        576,
+        0
+      ],
+      "id": "b7a0a374-f2fa-4332-9e6f-d8e1f11d2bfc",
+      "name": "HTTP Request \u2014 Groq AI",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_GROQ_CREDENTIAL_ID",
+          "name": "Groq API \u2014 Header Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"issue_no\": \"{{$('Edit Fields').item.json.issue_no}}\",\n  \"title\": \"{{$('Edit Fields').item.json.title}}\",\n  \"opened_by\": \"{{$('Edit Fields').item.json.opened_by}}\",\n  \"state\": \"{{$('Edit Fields').item.json.state}}\",\n  \"created_at\": \"{{$('Edit Fields').item.json.created_at}}\",\n  \"action\": \"{{$('Edit Fields').item.json.action}}\",\n  \"category\": \"{{$json.choices[0].message.content.split('\\n')[0].replace('Category: ', '')}}\",\n  \"ai_summary\": \"{{$json.choices[0].message.content.split('\\n')[1].replace('Summary: ', '')}}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        784,
+        0
+      ],
+      "id": "783d4fc7-0724-4d1a-82e1-4d89defe10d8",
+      "name": "Edit Fields \u2014 Enrich"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "GitHub Issues Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "issue no": "={{$json[\"issue_no\"]}}",
+            "Title": "={{$json[\"title\"]}}",
+            "Opened by": "={{$json[\"opened_by\"]}}",
+            "state": "= {{$json[\"state\"]}}",
+            "Created at": "={{$json[\"created_at\"]}}",
+            "Repo": "={{$json[\"repo\"]}}",
+            "Action": "={{$json[\"action\"]}}",
+            "Category": "={{ $json[\"category\"] }}",
+            "AI Summary": "={{ $json[\"ai_summary\"] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "issue no",
+              "displayName": "issue no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Opened by",
+              "displayName": "Opened by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Created at",
+              "displayName": "Created at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Repo",
+              "displayName": "Repo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action",
+              "displayName": "Action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Summary",
+              "displayName": "AI Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        -16
+      ],
+      "id": "a82d39d0-b057-4b59-b830-d49e9d261162",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request \u2014 Groq AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request \u2014 Groq AI": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields \u2014 Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields \u2014 Enrich": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
